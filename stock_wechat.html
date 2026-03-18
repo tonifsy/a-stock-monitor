@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>A股大盘监控中心</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#050811;--card:rgba(13,27,62,0.85);
+  --border:rgba(0,212,255,0.25);
+  --neon:#00d4ff;--purple:#b829ff;--cyan:#00fff9;
+  --up:#00ff88;--down:#ff4757;--text:#e0e6ed;--muted:#8b949e
+}
+html,body{background:var(--bg);color:var(--text);font-family:'PingFang SC','Microsoft YaHei',sans-serif;min-height:100vh;-webkit-text-size-adjust:100%}
+/* header */
+.hd{background:linear-gradient(135deg,rgba(10,14,31,.97),rgba(13,27,62,.97));
+  border-bottom:2px solid var(--neon);padding:12px 16px;
+  position:sticky;top:0;z-index:99;backdrop-filter:blur(8px);
+  box-shadow:0 0 24px rgba(0,212,255,.25)}
+.hd-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.logo{font-size:18px;font-weight:700;background:linear-gradient(135deg,var(--neon),var(--purple));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2px}
+.logo::before{content:"◈ ";-webkit-text-fill-color:var(--neon)}
+.hd-right{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-open{background:#238636;color:#fff}
+.badge-closed{background:#da3633;color:#fff}
+.badge-pre{background:#f0883e;color:#fff}
+.time-txt{font-size:11px;color:var(--muted)}
+.btn-refresh{background:linear-gradient(135deg,var(--neon),var(--purple));color:#fff;
+  border:none;padding:6px 14px;border-radius:6px;font-size:12px;cursor:pointer;
+  box-shadow:0 0 12px rgba(0,212,255,.3)}
+/* main */
+.main{max-width:900px;margin:0 auto;padding:14px}
+.sec{margin-bottom:24px}
+.sec-hd{display:flex;align-items:center;gap:8px;margin-bottom:12px;
+  padding-bottom:8px;border-bottom:2px solid transparent;
+  border-image:linear-gradient(90deg,var(--neon),transparent) 1}
+.sec-title{font-size:15px;font-weight:600;color:#f0f6fc;
+  text-shadow:0 0 8px rgba(0,212,255,.3)}
+.sec-tag{font-size:11px;color:var(--cyan);background:rgba(0,212,255,.1);
+  border:1px solid rgba(0,212,255,.3);padding:2px 8px;border-radius:4px}
+/* grid */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:600px){
+  .grid-4{grid-template-columns:1fr 1fr}
+  .grid-2{grid-template-columns:1fr 1fr}
+}
+/* card */
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:14px;position:relative;overflow:hidden;backdrop-filter:blur(8px);
+  transition:box-shadow .2s}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--neon),transparent);opacity:.5}
+.card:active{box-shadow:0 0 20px rgba(0,212,255,.2)}
+.ct{font-size:11px;color:var(--cyan);font-weight:600;letter-spacing:.5px;margin-bottom:8px;text-transform:uppercase}
+.cv{font-size:22px;font-weight:700;margin:4px 0}
+.cs{font-size:11px;color:var(--muted);margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.06)}
+.up{color:var(--up);text-shadow:0 0 8px rgba(0,255,136,.4)}
+.dn{color:var(--down);text-shadow:0 0 8px rgba(255,71,87,.4)}
+.neu{color:var(--text)}
+/* 涨跌停大数字 */
+.limit-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.limit-box{padding:10px;border-radius:8px;text-align:center}
+.limit-box .n{font-size:28px;font-weight:700}
+.limit-box .l{font-size:11px;color:var(--muted);margin-top:2px}
+/* 资金进出 */
+.fund-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:4px}
+.fund-item{text-align:center}
+.fund-item .fn{font-size:18px;font-weight:700}
+.fund-item .fl{font-size:10px;color:var(--muted)}
+/* 进度条 */
+.prog{height:5px;background:#1a2040;border-radius:3px;overflow:hidden;margin-top:8px}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--neon),var(--cyan));transition:width .5s}
+/* tag */
+.tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;border:1px solid transparent}
+.t-buy{background:rgba(0,212,255,.15);color:var(--cyan);border-color:rgba(0,212,255,.4)}
+.t-sell{background:rgba(255,71,87,.15);color:#ff4757;border-color:rgba(255,71,87,.4)}
+.t-neutral{background:rgba(139,148,158,.15);color:var(--muted);border-color:rgba(139,148,158,.4)}
+/* 表格 */
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th,.tbl td{padding:9px 8px;text-align:left;border-bottom:1px solid rgba(0,212,255,.1)}
+.tbl th{background:linear-gradient(135deg,rgba(0,212,255,.1),rgba(184,41,255,.05));
+  color:var(--cyan);font-size:10px;letter-spacing:.5px}
+.tbl tr:hover{background:rgba(0,212,255,.04)}
+/* 大宗 2x2 */
+.comm-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.comm-item .cl{font-size:10px;color:var(--muted)}
+.comm-item .cv2{font-size:15px;font-weight:600;margin-top:2px}
+/* checklist */
+.chk-list{list-style:none}
+.chk-list li{padding:8px 0;display:flex;align-items:center;gap:8px;
+  border-bottom:1px solid rgba(0,212,255,.08);font-size:13px}
+.chk-list li:last-child{border-bottom:none}
+.chk-box{width:16px;height:16px;border:2px solid rgba(0,212,255,.4);border-radius:3px;
+  flex-shrink:0;cursor:pointer;transition:all .2s}
+.chk-box.on{background:var(--neon);border-color:var(--neon);box-shadow:0 0 8px rgba(0,212,255,.5)}
+/* 尾盘alert */
+.info-box{border-radius:8px;padding:12px;margin-bottom:12px;backdrop-filter:blur(4px)}
+.info-box-cyan{background:rgba(0,212,255,.08);border:1px solid rgba(0,212,255,.25)}
+.info-box-red{background:rgba(255,71,87,.08);border:1px solid rgba(255,71,87,.25)}
+.info-box .it{font-weight:600;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.info-box-cyan .it{color:var(--cyan)}
+.info-box-red .it{color:#ff4757}
+.info-box p{font-size:12px;color:var(--text)}
+/* 加载动画 */
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(0,212,255,.3);
+  border-top-color:var(--neon);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* 策略卡 */
+.strat-list{list-style:none;padding:0;margin-top:8px}
+.strat-list li{padding:5px 0;font-size:13px;color:var(--text);
+  border-bottom:1px solid rgba(255,255,255,.05);display:flex;align-items:baseline;gap:6px}
+.strat-list li::before{content:"›";color:var(--neon);flex-shrink:0}
+.strat-list li:last-child{border-bottom:none}
+/* 空状态 */
+.empty{text-align:center;color:var(--muted);padding:20px 0;font-size:13px}
+/* footer */
+.footer{text-align:center;padding:20px;font-size:11px;color:var(--muted);border-top:1px solid rgba(0,212,255,.1);margin-top:8px}
+</style>
+</head>
+<body>
+
+<header class="hd">
+  <div class="hd-row">
+    <div class="logo">A股大盘监控中心</div>
+    <div class="hd-right">
+      <span class="badge badge-pre" id="mktStatus">加载中</span>
+      <span class="time-txt">更新: <span id="lastTime">--</span></span>
+      <button class="btn-refresh" onclick="refreshAll()">⟳ 刷新</button>
+    </div>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- ① 隔夜市场 -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">🌍 隔夜市场</span>
+      <span class="sec-tag">开盘前必看</span>
+    </div>
+    <div class="grid-4" id="overnightCards">
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+    </div>
+  </div>
+
+  <!-- ② 早盘情绪 -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">🔥 早盘情绪</span>
+      <span class="sec-tag">集合竞价</span>
+    </div>
+    <div class="grid-4" id="sentimentCards">
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+    </div>
+  </div>
+
+  <!-- ③ 板块热度 -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">🔥 板块热度</span>
+      <span class="sec-tag">资金流向</span>
+    </div>
+    <div class="card" style="overflow-x:auto">
+      <table class="tbl">
+        <thead><tr><th>板块</th><th>涨幅</th><th>资金</th><th>涨停</th><th>龙头</th><th>建议</th></tr></thead>
+        <tbody id="sectorTbl"><tr><td colspan="6" class="empty"><div class="spin"></div></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ④ 龙虎榜 -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">🐲 龙虎榜</span>
+      <span class="sec-tag">机构/游资动向</span>
+    </div>
+    <div class="card" style="overflow-x:auto;margin-bottom:10px">
+      <table class="tbl">
+        <thead><tr><th>股票</th><th>涨幅</th><th>机构净买</th><th>游资</th><th>解读</th></tr></thead>
+        <tbody id="lhbTbl"><tr><td colspan="5" class="empty"><div class="spin"></div></td></tr></tbody>
+      </table>
+    </div>
+    <div class="info-box info-box-red" id="lhbAlert" style="display:none">
+      <div class="it">⚠️ 机构大卖预警</div>
+      <p id="lhbAlertTxt"></p>
+    </div>
+  </div>
+
+  <!-- ⑤ Checklist -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">✅ 每日 Checklist</span>
+      <span class="sec-tag">纪律</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="ct">📋 开盘前</div>
+        <ul class="chk-list">
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>查看隔夜美股</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>确认人民币汇率</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>浏览持仓公告</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>查昨日龙虎榜</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>确认宏观数据日历</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="ct">🌙 盘后复盘</div>
+        <ul class="chk-list">
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>回顾交割单</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>龙虎榜分析</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>板块资金总结</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>更新自选股池</li>
+          <li><div class="chk-box" onclick="this.classList.toggle('on')"></div>制定明日计划</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑥ 尾盘选股（14:30后显示） -->
+  <div class="sec" id="afternoonSec" style="display:none">
+    <div class="sec-hd">
+      <span class="sec-title">🚀 尾盘优质股推荐</span>
+      <span class="sec-tag">14:30–15:00</span>
+    </div>
+
+    <div class="info-box info-box-cyan" style="margin-bottom:12px">
+      <div class="it">💡 五维评分选股</div>
+      <p>动量25% + 量能20% + 资金25% + 技术20% + 环境10%<br>
+        <span style="color:#ff4757">⚠️ T+1：尾盘买入明日才能卖，仓位≤40%，单票≤20%</span></p>
+    </div>
+
+    <div class="card" style="overflow-x:auto;margin-bottom:12px">
+      <table class="tbl">
+        <thead><tr><th>评级</th><th>代码</th><th>名称</th><th>板块</th><th>评分</th><th>尾盘↑</th><th>量比</th><th>主力资金</th><th>建议</th></tr></thead>
+        <tbody id="pmTbl"><tr><td colspan="9" class="empty">14:30 后自动展示</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:10px">
+      <div class="card">
+        <div class="ct" style="color:#00ff88">✅ 买入条件（满足2条以上）</div>
+        <ul class="strat-list">
+          <li>14:30后放量拉升，量比>1.5</li>
+          <li>龙虎榜机构/知名游资净买</li>
+          <li>所属板块为当日主线</li>
+          <li>突破关键压力位</li>
+          <li>大盘情绪良好（涨停>50）</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="ct" style="color:#ff4757">❌ 回避情形（触发1条即放弃）</div>
+        <ul class="strat-list">
+          <li>龙虎榜机构净卖出</li>
+          <li>个股已连板3天以上</li>
+          <li>跌停家数>20（情绪冰点）</li>
+          <li>缩量拉升（量比&lt;1）</li>
+          <li>突发利空消息</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ct">📊 仓位建议</div>
+      <div style="margin-top:8px;font-size:12px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <span>单票仓位</span><span style="color:var(--neon)">≤ 20%</span>
+        </div>
+        <div class="prog"><div class="prog-fill" style="width:20%"></div></div>
+        <div style="display:flex;justify-content:space-between;margin:10px 0 4px">
+          <span>尾盘总仓位</span><span style="color:var(--neon)">≤ 40%</span>
+        </div>
+        <div class="prog"><div class="prog-fill" style="width:40%"></div></div>
+        <p style="margin-top:8px;color:var(--muted);font-size:11px">T+1制度：尾盘买入次日才可卖出，务必预留现金应对低开</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑦ 今日策略建议 -->
+  <div class="sec">
+    <div class="sec-hd">
+      <span class="sec-title">🎯 今日策略建议</span>
+      <span class="sec-tag">AI 研判</span>
+    </div>
+    <div class="grid-2" id="stratCards">
+      <div class="card"><div class="spin"></div></div>
+      <div class="card"><div class="spin"></div></div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<div class="footer">数据来源：东方财富 / 新浪财经 &nbsp;|&nbsp; 仅供参考，不构成投资建议<br>A股大盘监控中心 © 2026</div>
+
+<script>
+// ──────────────────────────────────────────────
+// 1. 市场状态
+// ──────────────────────────────────────────────
+function marketState(){
+  const now=new Date();
+  const h=now.getHours(),m=now.getMinutes(),tot=h*60+m;
+  if(tot>=555&&tot<570) return{text:'集合竞价',cls:'badge-pre'};
+  if((tot>=570&&tot<690)||(tot>=780&&tot<900)) return{text:'交易中',cls:'badge-open'};
+  return{text:'已收盘',cls:'badge-closed'};
+}
+function updateClock(){
+  const now=new Date();
+  document.getElementById('lastTime').textContent=now.toLocaleTimeString('zh-CN',{hour12:false});
+  const s=marketState();
+  const el=document.getElementById('mktStatus');
+  el.textContent=s.text; el.className='badge '+s.cls;
+  // 14:30-15:00 显示尾盘模块
+  const tot=now.getHours()*60+now.getMinutes();
+  document.getElementById('afternoonSec').style.display=(tot>=870&&tot<900)?'block':'none';
+}
+
+// ──────────────────────────────────────────────
+// 2. 静态 mock 数据（当 API 不可用时展示）
+// ──────────────────────────────────────────────
+const MOCK={
+  overnight:{
+    sp500:{v:'+1.24%',trend:'up',sub:'纳指 +1.85%',desc:'金龙指数 +2.34% → A股大概率高开'},
+    a50:{v:'+0.68%',trend:'up',sub:'夜盘收涨',desc:'多头延续，早盘预计高开'},
+    cnh:{v:'7.1856',trend:'neu',sub:'较前日 -0.15%（升值）',desc:'7.2 为关键关口，升值利好外资流入'},
+    comm:{oil:'+0.85%',gold:'-0.32%',copper:'+1.12%',steel:'+0.56%',
+      desc:'铜↑利好有色，螺纹↑利好地产链'},
+  },
+  sentiment:{
+    upCount:3245,downCount:1523,flatCount:58,
+    limitUp:68,limitDown:5,
+    north:{total:'+28.5亿',sh:'+15.2亿',sz:'+13.3亿'},
+    vol:{est:'8,542亿',chg:'+12%'}
+  },
+  sectors:[
+    {name:'🤖 AI算力',chg:'+3.85%',fund:'+45.2亿',lmt:12,leader:'中科曙光',op:'主线'},
+    {name:'🌊 深海科技',chg:'+5.12%',fund:'+28.6亿',lmt:8,leader:'巨力索具',op:'新题材'},
+    {name:'🔋 固态电池',chg:'+2.34%',fund:'+15.8亿',lmt:5,leader:'宁德时代',op:'趋势'},
+    {name:'💊 创新药',chg:'-1.24%',fund:'-18.3亿',lmt:1,leader:'药明康德',op:'回避'},
+    {name:'🏦 银行',chg:'+0.56%',fund:'+12.1亿',lmt:0,leader:'招商银行',op:'防御'},
+  ],
+  lhb:{
+    buy:[
+      {name:'朗科科技',chg:'+20.0%',inst:'+2.31亿',yzy:'章盟主 +4800万',note:'机构主导，中线看好'},
+      {name:'星环科技',chg:'+15.7%',inst:'+1.19亿',yzy:'无',note:'纯机构票，趋势走法'},
+      {name:'东土科技',chg:'+20.0%',inst:'+6791万',yzy:'方新侠 +3500万',note:'游资机构共振'},
+      {name:'深水海纳',chg:'+20.0%',inst:'+3952万',yzy:'北京中关村 +2800万',note:'深海科技新题材'},
+    ],
+    alert:{name:'昭衍新药',amt:'-2.02亿',reason:'CXO板块机构连续减仓，建议回避'}
+  },
+  pm:[
+    {r:'⭐⭐⭐⭐⭐',code:'300042',name:'朗科科技',sec:'AI算力',score:88,gain:'+8.5%',vr:2.8,fund:'+1.2亿',sug:'机构+游资共振，可跟进'},
+    {r:'⭐⭐⭐⭐',code:'300353',name:'东土科技',sec:'工业互联网',score:78,gain:'+6.2%',vr:2.1,fund:'+8900万',sug:'游资主导，适量参与'},
+    {r:'⭐⭐⭐',code:'300961',name:'深水海纳',sec:'深海科技',score:68,gain:'+12.0%',vr:3.5,fund:'+5600万',sug:'已涨停，开板小仓试错'},
+  ],
+  strat:{
+    judge:'隔夜美股上涨 + A50强势 + 人民币升值，早盘大概率高开。注意高开后承接力，若高开>1%且量能不济，谨防冲高回落。',
+    bull:['AI算力（机构持续买入，中线趋势）','深海科技（新题材，关注持续性）','固态电池（宁德走强）'],
+    bear:['创新药（机构连续卖出）','前期高位妖股（退潮期）','业绩暴雷预披露个股'],
+  }
+};
+
+// ──────────────────────────────────────────────
+// 3. 渲染函数
+// ──────────────────────────────────────────────
+function cls(v){return typeof v==='string'&&v.includes('+')?'up':(v.includes('-')?'dn':'neu')}
+
+function renderOvernight(d){
+  document.getElementById('overnightCards').innerHTML=`
+    <div class="card">
+      <div class="ct">🇺🇸 美股三大指数</div>
+      <div class="cv ${cls(d.sp500.v)}">${d.sp500.v}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${d.sp500.sub}</div>
+      <div class="cs">${d.sp500.desc}</div>
+    </div>
+    <div class="card">
+      <div class="ct">📊 A50期货</div>
+      <div class="cv ${cls(d.a50.v)}">${d.a50.v}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${d.a50.sub}</div>
+      <div class="cs">${d.a50.desc}</div>
+    </div>
+    <div class="card">
+      <div class="ct">💱 离岸人民币</div>
+      <div class="cv neu">${d.cnh.v}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">${d.cnh.sub}</div>
+      <div class="cs">${d.cnh.desc}</div>
+    </div>
+    <div class="card">
+      <div class="ct">🛢️ 大宗商品</div>
+      <div class="comm-grid">
+        <div class="comm-item"><div class="cl">原油</div><div class="cv2 ${cls(d.comm.oil)}">${d.comm.oil}</div></div>
+        <div class="comm-item"><div class="cl">黄金</div><div class="cv2 ${cls(d.comm.gold)}">${d.comm.gold}</div></div>
+        <div class="comm-item"><div class="cl">铜</div><div class="cv2 ${cls(d.comm.copper)}">${d.comm.copper}</div></div>
+        <div class="comm-item"><div class="cl">螺纹</div><div class="cv2 ${cls(d.comm.steel)}">${d.comm.steel}</div></div>
+      </div>
+      <div class="cs">${d.comm.desc}</div>
+    </div>`;
+}
+
+function renderSentiment(d){
+  const upRatio=(d.upCount/(d.upCount+d.downCount)*100).toFixed(0);
+  const northUp=d.north.total.includes('+');
+  document.getElementById('sentimentCards').innerHTML=`
+    <div class="card">
+      <div class="ct">📈 涨跌家数</div>
+      <div class="fund-row">
+        <div class="fund-item"><div class="fn up">${d.upCount.toLocaleString()}</div><div class="fl">上涨</div></div>
+        <div class="fund-item"><div class="fn dn">${d.downCount.toLocaleString()}</div><div class="fl">下跌</div></div>
+        <div class="fund-item"><div class="fn neu">${d.flatCount}</div><div class="fl">平盘</div></div>
+      </div>
+      <div class="prog"><div class="prog-fill" style="width:${upRatio}%"></div></div>
+      <div class="cs">涨跌比 ${(d.upCount/d.downCount).toFixed(1)}:1，情绪${d.upCount>d.downCount?'偏暖':'偏冷'}</div>
+    </div>
+    <div class="card">
+      <div class="ct">🎯 涨跌停</div>
+      <div class="limit-row">
+        <div class="limit-box" style="background:rgba(0,255,136,.08)">
+          <div class="n up">${d.limitUp}</div><div class="l">涨停家数</div>
+        </div>
+        <div class="limit-box" style="background:rgba(255,71,87,.08)">
+          <div class="n dn">${d.limitDown}</div><div class="l">跌停家数</div>
+        </div>
+      </div>
+      <div class="cs">涨停>${d.limitUp>=50?'✅ 50家，情绪健康':'⚠️ 50家，情绪偏弱'}</div>
+    </div>
+    <div class="card">
+      <div class="ct">💰 北向资金</div>
+      <div class="cv ${northUp?'up':'dn'}">${d.north.total}</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">沪 ${d.north.sh} · 深 ${d.north.sz}</div>
+      <div class="cs">${northUp?'外资持续买入，风险偏好回升':'外资流出，谨慎对待白马股'}</div>
+    </div>
+    <div class="card">
+      <div class="ct">⚡ 量能预估</div>
+      <div class="cv neu">${d.vol.est}</div>
+      <div style="font-size:12px;margin-top:4px">较昨日 <span class="${cls(d.vol.chg)}">${d.vol.chg}</span></div>
+      <div class="prog"><div class="prog-fill" style="width:72%"></div></div>
+      <div class="cs">${parseInt(d.vol.est)>8000?'量能充裕，支持结构行情':'量能偏弱，存量博弈'}</div>
+    </div>`;
+}
+
+function renderSectors(arr){
+  document.getElementById('sectorTbl').innerHTML=arr.map(s=>`
+    <tr>
+      <td><strong>${s.name}</strong></td>
+      <td class="${cls(s.chg)}">${s.chg}</td>
+      <td class="${cls(s.fund)}">${s.fund}</td>
+      <td>${s.lmt}家</td>
+      <td>${s.leader}</td>
+      <td><span class="tag ${s.op==='回避'?'t-sell':s.op==='防御'?'t-neutral':'t-buy'}">${s.op}</span></td>
+    </tr>`).join('');
+}
+
+function renderLhb(d){
+  document.getElementById('lhbTbl').innerHTML=d.buy.map(r=>`
+    <tr>
+      <td><strong>${r.name}</strong></td>
+      <td class="${cls(r.chg)}">${r.chg}</td>
+      <td class="up">${r.inst}</td>
+      <td style="font-size:11px;color:var(--muted)">${r.yzy}</td>
+      <td style="font-size:11px">${r.note}</td>
+    </tr>`).join('');
+  if(d.alert){
+    document.getElementById('lhbAlert').style.display='block';
+    document.getElementById('lhbAlertTxt').textContent=`${d.alert.name}：机构净卖出 ${d.alert.amt}，${d.alert.reason}`;
+  }
+}
+
+function renderPm(arr){
+  if(!arr||!arr.length){
+    document.getElementById('pmTbl').innerHTML='<tr><td colspan="9" class="empty">暂无符合条件标的</td></tr>';
+    return;
+  }
+  document.getElementById('pmTbl').innerHTML=arr.map(p=>`
+    <tr>
+      <td><span class="tag t-buy">${p.r}</span></td>
+      <td style="color:var(--neon);font-weight:600">${p.code}</td>
+      <td><strong>${p.name}</strong></td>
+      <td><span class="tag t-buy" style="font-size:9px">${p.sec}</span></td>
+      <td style="color:var(--cyan);font-weight:700">${p.score}</td>
+      <td class="up">${p.gain}</td>
+      <td>${p.vr}</td>
+      <td class="up">${p.fund}</td>
+      <td style="font-size:11px;color:var(--muted)">${p.sug}</td>
+    </tr>`).join('');
+}
+
+function renderStrat(d){
+  document.getElementById('stratCards').innerHTML=`
+    <div class="card" style="grid-column:1/-1">
+      <div class="ct" style="color:#58a6ff">💡 大盘判断</div>
+      <p style="font-size:13px;margin-top:8px;line-height:1.7">${d.judge}</p>
+    </div>
+    <div class="card">
+      <div class="ct" style="color:var(--up)">✅ 做多方向</div>
+      <ul class="strat-list">${d.bull.map(i=>`<li>${i}</li>`).join('')}</ul>
+    </div>
+    <div class="card">
+      <div class="ct" style="color:var(--down)">❌ 回避方向</div>
+      <ul class="strat-list">${d.bear.map(i=>`<li>${i}</li>`).join('')}</ul>
+    </div>`;
+}
+
+// ──────────────────────────────────────────────
+// 4. 主刷新逻辑（直接渲染 mock，可替换为 fetch）
+// ──────────────────────────────────────────────
+function refreshAll(){
+  updateClock();
+  renderOvernight(MOCK.overnight);
+  renderSentiment(MOCK.sentiment);
+  renderSectors(MOCK.sectors);
+  renderLhb(MOCK.lhb);
+  renderPm(MOCK.pm);
+  renderStrat(MOCK.strat);
+}
+
+// 初始化 & 定时刷新
+refreshAll();
+setInterval(updateClock,10000);
+setInterval(refreshAll,60000); // 每分钟刷新一次布局
+</script>
+</body>
+</html>
